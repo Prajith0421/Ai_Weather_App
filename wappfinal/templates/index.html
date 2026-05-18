@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AI Weather — Desktop</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='premium.css') }}?v=5">
+    <link rel="stylesheet" href="{{ url_for('static', filename='layout.css') }}?v=2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='desktop-stable.css') }}?v=3">
+</head>
+<body
+    class="weather-app desktop-app"
+    data-has-results="{{ 'true' if weather or forecast or summary else 'false' }}"
+    data-theme="{{ display.theme if display else 'cloudy' }}"
+    {% if auto_locate %}data-auto-locate="true"{% endif %}
+>
+    <script>
+        try {
+            if (localStorage.getItem("weather-theme") === "light") {
+                document.body.classList.add("theme-light");
+            }
+        } catch (e) {}
+    </script>
+
+    <div class="app-shell">
+        <!-- HEADER -->
+        <header class="app-header top-nav">
+            <div class="nav-brand">
+                <i data-lucide="cloud-sun"></i>
+                <span>AI Weather</span>
+            </div>
+            <form method="POST" class="nav-search" id="weather-search-form">
+                <input type="hidden" name="lat" id="lat-input" value="">
+                <input type="hidden" name="lon" id="lon-input" value="">
+                <input type="hidden" name="detect_mode" id="detect-mode-input" value="">
+                <i data-lucide="search" class="nav-search-icon"></i>
+                <input type="text" name="city" id="city-input" placeholder="Search city…" value="{{ city }}" autocomplete="off">
+                <button type="submit" class="nav-search-btn">Search</button>
+                <button type="button" class="nav-icon-btn" id="locate-btn" aria-label="My location">
+                    <i data-lucide="crosshair"></i>
+                </button>
+            </form>
+            <div class="nav-actions">
+                {% if display %}
+                <span class="nav-location" title="{{ display.location_label }}">
+                    <i data-lucide="map-pin"></i>
+                    {{ display.location_label }}
+                </span>
+                {% if display.icon_url %}
+                <img class="nav-weather-icon" src="{{ display.icon_url }}" alt="">
+                {% endif %}
+                {% endif %}
+                <button type="button" class="nav-icon-btn" id="theme-toggle" aria-label="Toggle theme">
+                    <i data-lucide="moon" id="theme-icon"></i>
+                </button>
+            </div>
+        </header>
+
+        <div id="locating-overlay" class="locating-overlay hidden" aria-live="polite">
+            <div class="locating-card">
+                <p><strong id="locating-title">Finding you…</strong></p>
+                <p id="locating-detail">Allow location access</p>
+            </div>
+        </div>
+
+        <p id="location-hint" class="search-hint hidden" role="status"></p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+        <div class="flash-bar">{{ message }}</div>
+        {% endfor %}
+        {% endwith %}
+        {% if error %}
+        <div class="flash-bar error">{{ error }}</div>
+        {% endif %}
+
+        {% if not weather and not forecast and not summary %}
+        <section class="empty-dashboard">
+            <h1>Your weather command center</h1>
+            <p>Search a city above to view forecast, charts, and AI insights.</p>
+        </section>
+        {% endif %}
+
+        {% if display or summary or chart_data %}
+        <!-- MAIN GRID: sidebar | content -->
+        <div class="app-main">
+
+            <!-- LEFT: Current + AI + metrics -->
+            <aside class="app-sidebar">
+                {% if display %}
+                <section class="dash-card dash-card-hero">
+                    <header class="dash-card__head">
+                        <h2 class="dash-card__title">Now</h2>
+                    </header>
+                    <div class="hero-row">
+                        <div class="hero-temp">{{ display.temp|int if display.temp is not none else '—' }}°</div>
+                        {% if display.icon_url %}
+                        <img class="hero-icon-lg" src="{{ display.icon_url }}" alt="">
+                        {% endif %}
+                    </div>
+                    <p class="hero-condition">{{ display.condition }}</p>
+                    <p class="hero-meta">Feels like {{ display.feels_like|int }}°</p>
+                </section>
+
+                {% if display.insights %}
+                <section class="dash-card">
+                    <header class="dash-card__head">
+                        <h2 class="dash-card__title">At a glance</h2>
+                    </header>
+                    <div class="metric-grid">
+                        {% for item in display.insights %}
+                        <div class="metric-cell">
+                            <i data-lucide="{{ item.icon }}"></i>
+                            <span class="metric-value">{{ item.value }}</span>
+                            <span class="metric-label">{{ item.label }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </section>
+                {% endif %}
+                {% endif %}
+
+                {% if summary and summary.current is defined %}
+                <section class="dash-card dash-card-ai">
+                    <header class="dash-card__head">
+                        <h2 class="dash-card__title">AI insight</h2>
+                    </header>
+                    {% if display and display.ai_tip %}
+                    <p class="ai-callout">{{ display.ai_tip }}</p>
+                    {% endif %}
+                    <div class="ai-body">
+                        <p class="ai-line ai-brief-current"></p>
+                        <p class="ai-line ai-brief-alert"></p>
+                        <ul class="ai-list ai-brief-actions"></ul>
+                        <p class="ai-line ai-brief-tomorrow"></p>
+                    </div>
+                    <script type="application/json" id="ai-summary-data">{{ summary|tojson }}</script>
+                </section>
+                {% endif %}
+            </aside>
+
+            <!-- RIGHT: Charts + map + hourly -->
+            <main class="app-content">
+                {% if chart_data and chart_data.hours %}
+                <section class="dash-card dash-card-chart-main">
+                    <header class="dash-card__head dash-card__head-split">
+                        <h2 class="dash-card__title">Temperature · 12 hours</h2>
+                        {% if chart_data.highlights.temperature %}
+                        <span class="dash-badge">{{ chart_data.highlights.temperature }}</span>
+                        {% endif %}
+                    </header>
+                    <div class="chart-box chart-box-lg">
+                        <canvas id="chart-temperature"></canvas>
+                    </div>
+                </section>
+
+                <div class="content-row-2">
+                    <section class="dash-card dash-card-chart-sm">
+                        <header class="dash-card__head dash-card__head-split">
+                            <h2 class="dash-card__title">Rain</h2>
+                            {% if chart_data.highlights.rain %}
+                            <span class="dash-badge">{{ chart_data.highlights.rain }}</span>
+                            {% endif %}
+                        </header>
+                        <div class="chart-box chart-box-sm">
+                            <canvas id="chart-rain"></canvas>
+                        </div>
+                    </section>
+                    <section class="dash-card dash-card-chart-sm">
+                        <header class="dash-card__head dash-card__head-split">
+                            <h2 class="dash-card__title">Wind</h2>
+                            {% if chart_data.highlights.wind %}
+                            <span class="dash-badge">{{ chart_data.highlights.wind }}</span>
+                            {% endif %}
+                        </header>
+                        <div class="chart-box chart-box-sm">
+                            <canvas id="chart-wind"></canvas>
+                        </div>
+                    </section>
+                </div>
+
+                <div class="content-row-2 content-row-map">
+                    <section class="dash-card dash-card-map">
+                        <header class="dash-card__head">
+                            <h2 class="dash-card__title">Map</h2>
+                        </header>
+                        <div id="map" class="map-box"></div>
+                    </section>
+                    <section class="dash-card dash-card-hourly">
+                        <header class="dash-card__head">
+                            <h2 class="dash-card__title">Hourly</h2>
+                        </header>
+                        <div class="hourly-row">
+                            {% for hour in chart_data.hours %}
+                            <article class="hour-cell">
+                                <span class="hour-cell__time">{{ hour.time }}</span>
+                                {% if hour.icon_url %}
+                                <img src="{{ hour.icon_url }}" alt="" class="hour-cell__icon">
+                                {% endif %}
+                                <span class="hour-cell__temp">{{ hour.temp }}°</span>
+                                <span class="hour-cell__rain">{{ hour.rain }}%</span>
+                            </article>
+                            {% endfor %}
+                        </div>
+                    </section>
+                </div>
+                <script type="application/json" id="chart-data">{{ chart_data|tojson }}</script>
+                {% else %}
+                <section class="dash-card dash-card-map dash-card-map-only">
+                    <header class="dash-card__head">
+                        <h2 class="dash-card__title">Map</h2>
+                    </header>
+                    <div id="map" class="map-box map-box-tall"></div>
+                </section>
+                {% endif %}
+            </main>
+        </div>
+
+        <!-- FOOTER: 7-day + details -->
+        <footer class="app-footer">
+            {% if forecast and forecast.days %}
+            <section class="dash-card">
+                <header class="dash-card__head">
+                    <h2 class="dash-card__title">7-day forecast</h2>
+                </header>
+                <div class="week-row">
+                    {% for day in forecast.days %}
+                    <article class="week-cell">
+                        <span class="week-cell__day">{{ day.label }}</span>
+                        {% if day.icon_url %}
+                        <img src="{{ day.icon_url }}" alt="" class="week-cell__icon">
+                        {% endif %}
+                        <span class="week-cell__desc">{{ day.description }}</span>
+                        <span class="week-cell__temps">
+                            <span class="week-low">{{ day.temp_low }}°</span>
+                            <span class="week-high">{{ day.temp_high }}°</span>
+                        </span>
+                    </article>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
+
+            {% if display %}
+            <div class="footer-metrics">
+                {% if display.highlights %}
+                <section class="dash-card dash-card-mini">
+                    <h3 class="dash-card__title">Highlights</h3>
+                    <ul class="mini-list">
+                        {% for h in display.highlights %}
+                        <li>{{ h }}</li>
+                        {% endfor %}
+                    </ul>
+                </section>
+                {% endif %}
+                <section class="dash-card dash-card-mini">
+                    <h3 class="dash-card__title">Air quality</h3>
+                    <p class="mini-big">{{ display.air_quality }}</p>
+                    <p class="mini-sub">{{ display.air_quality_desc }}</p>
+                </section>
+                <section class="dash-card dash-card-mini">
+                    <h3 class="dash-card__title">Sun</h3>
+                    <dl class="mini-dl">
+                        <div><dt>Sunrise</dt><dd>{{ display.sunrise }}</dd></div>
+                        <div><dt>Sunset</dt><dd>{{ display.sunset }}</dd></div>
+                    </dl>
+                </section>
+                <section class="dash-card dash-card-mini">
+                    <h3 class="dash-card__title">Comfort</h3>
+                    <p class="mini-big">{{ display.insights[3].value if display.insights|length > 3 else '—' }}</p>
+                    <p class="mini-sub">Outdoor feel</p>
+                </section>
+            </div>
+            {% endif %}
+        </footer>
+        {% endif %}
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+    <script>
+        if (typeof lucide !== "undefined") lucide.createIcons();
+        const mapEl = document.getElementById("map");
+        if (mapEl) {
+            const mapLocation = {{ map_location|tojson if map_location else 'null' }};
+            const lat = mapLocation ? mapLocation.lat : 20.5937;
+            const lon = mapLocation ? mapLocation.lon : 78.9629;
+            const zoom = mapLocation ? (mapLocation.zoom || 10) : 5;
+            const label = mapLocation ? mapLocation.label : "Search a city";
+            window.weatherMap = L.map("map", {
+                zoomControl: true,
+                preferCanvas: true,
+                zoomAnimation: false,
+                fadeAnimation: false,
+                markerZoomAnimation: false,
+                inertia: false,
+                updateWhenIdle: true,
+                updateWhenZooming: false,
+            }).setView([lat, lon], zoom);
+            const isLightMap = document.body.classList.contains("theme-light");
+            window.weatherTileLayer = L.tileLayer(
+                isLightMap
+                    ? "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+                    : "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+                {
+                    attribution: "© OpenStreetMap © CARTO",
+                    subdomains: "abcd",
+                    maxZoom: 19,
+                    updateWhenIdle: true,
+                    updateWhenZooming: false,
+                }
+            ).addTo(window.weatherMap);
+            L.marker([lat, lon]).addTo(window.weatherMap).bindPopup(label);
+            setTimeout(function () {
+                if (window.weatherMap) {
+                    window.weatherMap.invalidateSize({ animate: false, pan: false });
+                }
+            }, 800);
+        }
+    </script>
+    <script src="{{ url_for('static', filename='location.js') }}?v=3"></script>
+    <script src="{{ url_for('static', filename='typewriter.js') }}?v=8"></script>
+    <script src="{{ url_for('static', filename='weather-charts.js') }}?v=6"></script>
+    <script src="{{ url_for('static', filename='app.js') }}?v=5"></script>
+</body>
+</html>

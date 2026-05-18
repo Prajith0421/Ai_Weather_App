@@ -1,0 +1,82 @@
+/**
+ * Desktop stability — uses theme surface variables so light mode works
+ */
+
+body.desktop-app *,
+body.desktop-app *::before,
+body.desktop-app *::after {
+    transition: none !important;
+    animation: none !important;
+}
+
+body.desktop-app .app-shell,
+body.desktop-app .app-main,
+body.desktop-app .app-footer {
+    opacity: 1 !important;
+}
+
+body.desktop-app .ambient {
+    display: none;
+}
+
+body.desktop-app.weather-app {
+    background: linear-gradient(145deg, var(--bg-1, #0c1222) 0%, var(--bg-2, #1e293b) 100%) !important;
+}
+
+body.desktop-app .top-nav,
+body.desktop-app .app-header {
+    position: relative;
+    background: var(--surface-nav-solid);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+body.desktop-app .nav-search {
+    background: var(--surface-search-solid);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+body.desktop-app .dash-card,
+body.desktop-app .glass-card {
+    background: var(--surface-card-solid);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    contain: layout style;
+}
+
+body.desktop-app .dash-card:hover,
+body.desktop-app .metric-cell:hover,
+body.desktop-app .hour-cell:hover,
+body.desktop-app .week-cell:hover {
+    transform: none !important;
+    box-shadow: none !important;
+}
+
+body.desktop-app .metric-cell,
+body.desktop-app .hour-cell,
+body.desktop-app .week-cell {
+    background: var(--surface-elevated-solid);
+}
+
+body.desktop-app .hero-icon-lg,
+body.desktop-app .week-cell__icon,
+body.desktop-app .hour-cell__icon {
+    filter: none;
+}
+
+body.desktop-app .map-box,
+body.desktop-app .chart-box {
+    contain: layout style;
+    transform: none;
+}
+
+body.desktop-app .hourly-row {
+    scrollbar-width: thin;
+}
+
+body.desktop-app .nav-icon-btn:hover,
+body.desktop-app .nav-search-btn:hover {
+    transform: none !important;
+    background: var(--surface-hover-solid) !important;
+}

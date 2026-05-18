@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AI Weather — Desktop</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='premium.css') }}?v=2">
+</head>
+<body class="welcome-page weather-app" data-theme="night">
+    <div class="ambient" aria-hidden="true">
+        <div class="ambient-orb ambient-orb-1"></div>
+        <div class="ambient-orb ambient-orb-2"></div>
+    </div>
+    <div class="welcome-card">
+        <h1>AI Weather</h1>
+        <p>Premium desktop weather intelligence — charts, maps, and AI insights in one dashboard.</p>
+        <a href="{{ url_for('weather_home') }}" class="welcome-btn">Launch dashboard</a>
+    </div>
+</body>
+</html>
